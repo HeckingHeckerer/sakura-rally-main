@@ -61,8 +61,10 @@ func setup(new_car: Car, lights: Dictionary, new_sun_dir: Vector3) -> void:
 func set_quality(q: String) -> void:
 	quality = q
 	var n := 96 if q == "high" else (64 if q == "medium" else 36)
+	n = int(Quality.PRESETS.get(q, {}).get("dust", n))
 	for p in _dust:
-		p.amount = n
+		if p.amount != n:
+			p.amount = n
 
 
 func clear_marks() -> void:

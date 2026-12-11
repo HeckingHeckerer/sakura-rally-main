@@ -87,9 +87,15 @@ var _busy: bool = false
 var _world_built := false
 var _time_tween: Tween
 var _cam_tween: Tween
+var _performance_log: Node
 
 
 func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--performance-log="):
+			_performance_log = load("res://scripts/game/performance_log.gd").new()
+			add_child(_performance_log)
+			_performance_log.start(arg.trim_prefix("--performance-log="))
 	ui = UI_ROOT.instantiate()
 	add_child(ui)
 	post = PostFX.new()
@@ -116,7 +122,7 @@ func _ready() -> void:
 	Game.menu_view_changed.connect(_on_menu_view_changed)
 	Game.settings_changed.connect(_on_settings_changed)
 	get_window().size_changed.connect(func() -> void:
-		Quality.apply_render_scale(str(Game.get_setting("quality")), get_window()))
+		Quality.apply_render_scale(str(Game.get_setting("quality")), get_window(), float(Game.get_setting("render_scale"))))
 	Game.campaign_requested.connect(_on_campaign_requested)
 	Game.campaign_continue_requested.connect(_on_campaign_continue)
 	ui.transition.set_loading_label("桜", "Sakura Rally")
@@ -543,6 +549,12 @@ func _ensure_world() -> void:
 	map.name = "Map"
 	map.map_id = MENU_MAP
 	add_child(map)
+	map.build_progress.connect(func(fraction: float, label: String) -> void:
+		ui.transition.set_loading_label("桜", "Loading %s · %d%%" % [label, roundi(fraction * 100.0)])
+		if is_instance_valid(_performance_log):
+			_performance_log.record_loading(fraction, label))
+	if is_instance_valid(_performance_log):
+		_performance_log.world = map
 	await map.build(true)
 	post.apply_preset(map.atmosphere.preset, map.sun_dir)
 	_world_built = true
@@ -738,7 +750,7 @@ func _restore_time() -> void:
 
 func _apply_quality() -> void:
 	var q := str(Game.get_setting("quality"))
-	Quality.apply(q, get_window(), map)
+	Quality.apply(q, get_window(), map, float(Game.get_setting("render_scale")))
 	post.apply_quality(q)
 	if fx != null:
 		fx.set_quality(q)

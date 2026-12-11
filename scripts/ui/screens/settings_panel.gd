@@ -34,6 +34,18 @@ var _return_focus: Control
 var _tween: Tween
 
 
+func _choices(mobile := Quality.is_mobile_platform()) -> Array:
+	if not mobile:
+		return CHOICES
+	var choices := CHOICES.duplicate(true)
+	choices[0] = ["quality", "Quality", ["mobile_low", "mobile_medium", "mobile_high"],
+			["Mobile Low", "Mobile Medium", "Mobile High"]]
+	choices.remove_at(4) # Desktop window mode has no effect on Android.
+	choices.append(["fps_limit", "Frame limit", [30, 60], ["30 FPS", "60 FPS"]])
+	choices.append(["render_scale", "3D resolution", [0.75, 1.0, 1.15], ["75%", "100%", "115%"]])
+	return choices
+
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -75,7 +87,7 @@ func _ready() -> void:
 		col.add_child(_row(v[1], slider))
 	col.add_child(_spacer(8))
 	col.add_child(_section("DRIVING  &  DISPLAY"))
-	for c: Array in CHOICES:
+	for c: Array in _choices():
 		var seg := Segmented.new()
 		seg.options = PackedStringArray(c[3])
 		seg.min_segment_width = 112.0
@@ -139,7 +151,7 @@ func _row(label_text: String, control: Control) -> HBoxContainer:
 func _sync() -> void:
 	for v: Array in VOLUMES:
 		(_controls[v[0]] as PaperSlider).value = float(UIApi.setting(v[0]))
-	for c: Array in CHOICES:
+	for c: Array in _choices():
 		var idx := (c[2] as Array).find(UIApi.setting(c[0]))
 		(_controls[c[0]] as Segmented).selected = maxi(idx, 0)
 

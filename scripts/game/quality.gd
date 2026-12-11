@@ -1,6 +1,6 @@
 class_name Quality
 extends RefCounted
-## Render quality presets (Game setting "quality": "low" | "medium" | "high").
+## Desktop and Android quality presets, including mobile_low/medium/high.
 ## Main applies them on every map load and whenever the settings change. The ink lines
 ## and the cel look stay on every preset; lower presets trade shadow resolution and
 ## reach, anti-aliasing, render scale, prop draw distance and particle counts.
@@ -26,14 +26,41 @@ const PRESETS := {
 		"shadow_atlas": 2048, "shadow_splits": 2, "shadow_distance": 160.0,
 		"view": 0.6, "vegetation_shadows": false, "glow": false,
 	},
+	"mobile_low": {
+		"msaa": Viewport.MSAA_DISABLED, "fxaa": false, "scale": 0.5,
+		"shadow_atlas": 1024, "shadow_splits": 2, "shadow_distance": 70.0,
+		"view": 0.45, "vegetation_shadows": false, "glow": false,
+		"dust": 20, "ink_diagonals": false,
+	},
+	"mobile_medium": {
+		"msaa": Viewport.MSAA_DISABLED, "fxaa": true, "scale": 0.6,
+		"shadow_atlas": 1024, "shadow_splits": 2, "shadow_distance": 100.0,
+		"view": 0.6, "vegetation_shadows": false, "glow": false,
+		"dust": 28, "ink_diagonals": false,
+	},
+	"mobile_high": {
+		"msaa": Viewport.MSAA_DISABLED, "fxaa": true, "scale": 0.75,
+		"shadow_atlas": 2048, "shadow_splits": 2, "shadow_distance": 140.0,
+		"view": 0.75, "vegetation_shadows": false, "glow": false,
+		"dust": 36, "ink_diagonals": true,
+	},
 }
 
 
-static func apply(q: String, window: Window, map: MapWorld) -> void:
+static func is_mobile_platform() -> bool:
+	return OS.has_feature("mobile")
+
+
+static func platform_defaults(mobile: bool) -> Dictionary:
+	return {"quality": "mobile_low" if mobile else "high", "fps_limit": 30 if mobile else 0, "render_scale": 1.0}
+
+
+static func apply(q: String, window: Window, map: MapWorld, render_scale := 1.0) -> void:
 	var p: Dictionary = PRESETS.get(q, PRESETS["high"])
 	window.msaa_3d = p["msaa"]
-	window.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if p["fxaa"] else Viewport.SCREEN_SPACE_AA_DISABLED
-	apply_render_scale(q, window)
+	var fxaa: bool = p["fxaa"] and RenderingServer.get_current_rendering_method() != "gl_compatibility"
+	window.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if fxaa else Viewport.SCREEN_SPACE_AA_DISABLED
+	apply_render_scale(q, window, render_scale)
 	RenderingServer.directional_shadow_atlas_set_size(p["shadow_atlas"], true)
 	if map == null or not map.is_built:
 		return
@@ -60,7 +87,8 @@ static func apply(q: String, window: Window, map: MapWorld) -> void:
 			mmi.visibility_range_end = base_view * p["view"]
 			mmi.visibility_range_end_margin = mmi.visibility_range_end * 0.15
 		var base_shadow: int = mmi.get_meta(&"base_shadow")
-		if cat == "vegetation" and not p["vegetation_shadows"]:
+		var vegetation := cat == "vegetation" or (q.begins_with("mobile_") and cat in ["tree", "ground_cover"])
+		if vegetation and not p["vegetation_shadows"]:
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		else:
 			mmi.cast_shadow = base_shadow as GeometryInstance3D.ShadowCastingSetting
@@ -69,9 +97,10 @@ static func apply(q: String, window: Window, map: MapWorld) -> void:
 ## The preset's 3D render scale within RENDER_BUDGET_PX at the window's current pixel size
 ## (the 3D render target under the canvas_items stretch). Main calls it again whenever the
 ## window is resized or goes fullscreen.
-static func apply_render_scale(q: String, window: Window) -> void:
+static func apply_render_scale(q: String, window: Window, render_scale := 1.0) -> void:
 	var p: Dictionary = PRESETS.get(q, PRESETS["high"])
 	var fit := minf(sqrt(RENDER_BUDGET_PX / maxf(window.size.x * window.size.y, 1.0)), 1.0)
-	var s: float = p["scale"] * fit
+	var s: float = clampf(p["scale"] * fit * render_scale, 0.25, 1.0)
 	window.scaling_3d_scale = s
-	window.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if s < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
+	var fsr := s < 1.0 and not q.begins_with("mobile_") and RenderingServer.get_current_rendering_method() == "forward_plus"
+	window.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if fsr else Viewport.SCALING_3D_MODE_BILINEAR

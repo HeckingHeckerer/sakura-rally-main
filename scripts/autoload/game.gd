@@ -138,6 +138,8 @@ const DEFAULT_SETTINGS := {
 	"music_volume": 0.6,
 	"sfx_volume": 0.9,
 	"quality": "high", ## "low" | "medium" | "high"
+	"fps_limit": 0, ## 0 = unlimited, 30 or 60
+	"render_scale": 1.0, ## multiplier applied to the quality preset's pixel budget
 	"transmission": "auto", ## "auto" | "manual"
 	"camera": "chase", ## "chase" | "chase_far" | "hood" | "bumper"
 	"units": "kmh", ## "kmh" | "mph"
@@ -182,11 +184,13 @@ func _enter_tree() -> void:
 	get_tree().auto_accept_quit = false
 	persistent = get_tree().get_script() == null
 	_setup_input_map()
+	settings.merge(Quality.platform_defaults(Quality.is_mobile_platform()), true)
 	if persistent:
 		_load()
 
 
 func _ready() -> void:
+	Engine.max_fps = int(settings["fps_limit"])
 	if persistent:
 		_fit_window()
 	_apply_window_settings()
@@ -195,6 +199,8 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		request_quit()
+	elif what == NOTIFICATION_APPLICATION_PAUSED and Quality.is_mobile_platform():
+		set_paused(true)
 
 
 # ---------------------------------------------------------------- requests (UI)
@@ -232,6 +238,11 @@ func request_quit(exit_code: int = 0) -> void:
 		return
 	_quitting = true
 	_save()
+	# World season updates can restart an ambience player during the shutdown wait.
+	var sound := get_node_or_null(^"/root/Sound")
+	if sound != null:
+		sound.stop_ambience(0.0)
+		sound.stop_music(0.0)
 	for node in get_tree().root.find_children("*", "", true, false):
 		if node is AudioStreamPlayer or node is AudioStreamPlayer2D or node is AudioStreamPlayer3D:
 			node.stop()
@@ -257,6 +268,8 @@ func set_setting(key: String, value: Variant) -> void:
 		push_warning("Unknown setting: %s" % key)
 		return
 	settings[key] = value
+	if key == "fps_limit":
+		Engine.max_fps = int(value)
 	if key == "fullscreen":
 		_apply_window_settings()
 	_save()
@@ -589,8 +602,7 @@ func _load() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
 		return
-	for key in DEFAULT_SETTINGS.keys():
-		settings[key] = cfg.get_value("settings", key, DEFAULT_SETTINGS[key])
+	_load_settings(cfg)
 	for id in cfg.get_section_keys("records") if cfg.has_section("records") else PackedStringArray():
 		records[id] = cfg.get_value("records", id)
 	var results: Variant = cfg.get_value("campaign", "results", {})
@@ -599,6 +611,13 @@ func _load() -> void:
 		"results": results if results is Dictionary else {},
 		"finished": bool(cfg.get_value("campaign", "finished", false)),
 	}
+
+
+func _load_settings(cfg: ConfigFile, mobile := Quality.is_mobile_platform()) -> void:
+	for key in DEFAULT_SETTINGS.keys():
+		settings[key] = cfg.get_value("settings", key, settings[key])
+	if mobile and settings["quality"] in ["low", "medium", "high"]:
+		settings["quality"] = "mobile_" + str(settings["quality"])
 
 
 func _save() -> void:
@@ -618,7 +637,7 @@ func _save() -> void:
 ## window size is in pixels, which is a small window on a Retina display. Tool runs and the
 ## UI preview keep the sizes they set.
 func _fit_window() -> void:
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" or Quality.is_mobile_platform():
 		return
 	var area := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
 	var k := minf(area.size.x / 16.0, area.size.y / 9.0) * 0.8
@@ -628,7 +647,7 @@ func _fit_window() -> void:
 
 
 func _apply_window_settings() -> void:
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" or Quality.is_mobile_platform():
 		return
 	var fs: bool = settings.get("fullscreen", false)
 	var want := DisplayServer.WINDOW_MODE_FULLSCREEN if fs else DisplayServer.WINDOW_MODE_WINDOWED

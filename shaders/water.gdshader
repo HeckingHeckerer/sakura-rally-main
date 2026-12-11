@@ -34,7 +34,12 @@ void fragment() {
 
 	// water depth below the surface from the opaque depth buffer
 	float d = texture(depth_tex, SCREEN_UV).r;
-	vec4 vp = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0);
+	#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	vec3 ndc = vec3(SCREEN_UV, d) * 2.0 - 1.0;
+	#else
+	vec3 ndc = vec3(SCREEN_UV * 2.0 - 1.0, d);
+	#endif
+	vec4 vp = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
 	float scene_z = -vp.z / vp.w;
 	float surf_z = -VERTEX.z;
 	float wdepth = max(scene_z - surf_z, 0.0);

@@ -152,17 +152,22 @@ func build(yield_frames: bool = false) -> void:
 	if yield_frames:
 		await get_tree().process_frame
 	build_progress.emit(0.15, "terrain")
+	var phase_start := Time.get_ticks_msec()
 	_build_meshes()
+	stats["meshes_ms"] = Time.get_ticks_msec() - phase_start
 	if yield_frames:
 		await get_tree().process_frame
 	build_progress.emit(0.55, "props")
+	phase_start = Time.get_ticks_msec()
 	_load_manifest()
 	soft_course = SoftCourse.new()
 	add_child(soft_course)
 	_build_instances()
+	stats["props_ms"] = Time.get_ticks_msec() - phase_start
 	if yield_frames:
 		await get_tree().process_frame
 	build_progress.emit(0.85, "details")
+	phase_start = Time.get_ticks_msec()
 	_build_barriers()
 	var first := true
 	for id: String in routes:
@@ -185,6 +190,7 @@ func build(yield_frames: bool = false) -> void:
 	sky_rig.setup(atmosphere, season_weights)
 	select_route(map_id)
 	_apply_season(season_weights)
+	stats["details_ms"] = Time.get_ticks_msec() - phase_start
 	stats["build_ms"] = Time.get_ticks_msec() - t0
 	is_built = true
 	set_process(true)

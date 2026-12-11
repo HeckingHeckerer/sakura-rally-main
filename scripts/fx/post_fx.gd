@@ -84,7 +84,8 @@ func _follow_atmosphere() -> void:
 
 func apply_quality(q: String) -> void:
 	# The ink is part of the look on every preset; low only thins it.
-	ink_material.set_shader_parameter("thickness", 1.0 if q == "low" else 1.25)
+	ink_material.set_shader_parameter("thickness", 1.0 if q == "low" or q.begins_with("mobile_") else 1.25)
+	ink_material.set_shader_parameter("diagonal_samples", Quality.PRESETS.get(q, {}).get("ink_diagonals", true))
 
 
 func set_enabled(on: bool) -> void:

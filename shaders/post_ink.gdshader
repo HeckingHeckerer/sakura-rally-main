@@ -22,6 +22,7 @@ uniform float concave_amount = 0.32;
 uniform float fade_start = 90.0;
 uniform float fade_end = 340.0;
 uniform float strength = 0.9;
+uniform bool diagonal_samples = true;
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
@@ -29,7 +30,12 @@ void vertex() {
 
 float view_z(vec2 uv, mat4 inv_proj) {
 	float d = texture(depth_tex, uv).r;
-	vec4 v = inv_proj * vec4(uv * 2.0 - 1.0, d, 1.0);
+	#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	vec3 ndc = vec3(uv, d) * 2.0 - 1.0;
+	#else
+	vec3 ndc = vec3(uv * 2.0 - 1.0, d);
+	#endif
+	vec4 v = inv_proj * vec4(ndc, 1.0);
 	return -v.z / v.w;
 }
 
@@ -47,12 +53,14 @@ void fragment() {
 	float wr = 1.0 / view_z(uv + vec2(t.x, 0.0), INV_PROJECTION_MATRIX);
 	float wu = 1.0 / view_z(uv + vec2(0.0, t.y), INV_PROJECTION_MATRIX);
 	float wd = 1.0 / view_z(uv - vec2(0.0, t.y), INV_PROJECTION_MATRIX);
-	float wl2 = 1.0 / view_z(uv + vec2(-t.x, t.y), INV_PROJECTION_MATRIX);
-	float wr2 = 1.0 / view_z(uv + vec2(t.x, -t.y), INV_PROJECTION_MATRIX);
-
 	float sx = (wl + wr - 2.0 * wc) / wc;
 	float sy = (wu + wd - 2.0 * wc) / wc;
-	float sd = (wl2 + wr2 - 2.0 * wc) / wc;
+	float sd = 0.0;
+	if (diagonal_samples) {
+		float wl2 = 1.0 / view_z(uv + vec2(-t.x, t.y), INV_PROJECTION_MATRIX);
+		float wr2 = 1.0 / view_z(uv + vec2(t.x, -t.y), INV_PROJECTION_MATRIX);
+		sd = (wl2 + wr2 - 2.0 * wc) / wc;
+	}
 	float convex = max(0.0, -sx) + max(0.0, -sy) + 0.5 * max(0.0, -sd);
 	float concavity = max(0.0, sx) + max(0.0, sy);
 
