@@ -29,6 +29,11 @@ func _run() -> void:
 	game.set_state(game.State.COUNTDOWN)
 	await process_frame
 	await process_frame
+	_check(controls.has_method("_safe_bounds"), "touch layout converts physical safe areas to UI coordinates")
+	if controls.has_method("_safe_bounds"):
+		var usable: Rect2 = controls._safe_bounds(Rect2(0, 0, 1650, 720), Vector2(1650, 720))
+		_check(usable.is_equal_approx(Rect2(Vector2.ZERO, controls.size)),
+				"full phone safe area reaches the viewport's bottom and right edges")
 
 	var steer := _point(controls.find_child("steer_left", true, false))
 	var right := _point(controls.find_child("steer_right", true, false))

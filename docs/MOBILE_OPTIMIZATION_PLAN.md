@@ -8,7 +8,7 @@ Work on optimization/android-performance, based on the local original-project br
 
 ## First implementation
 
-- [x] Add Mobile Low, Mobile Medium and Mobile High through Quality.PRESETS. Retain desktop presets. Use 540p, 648p and 810p equivalent pixel budgets, bilinear on Mobile/Compatibility, short two-cascade shadows, explicit particle budgets and cheaper ink neighborhoods.
+- [x] Add Mobile Low, Mobile Medium and Mobile High through Quality.PRESETS. Retain desktop presets. Use 324p, 648p and 810p equivalent pixel budgets, bilinear on Mobile/Compatibility, short two-cascade shadows, explicit particle budgets and cheaper ink neighborhoods.
 - [x] Initialize fresh mobile profiles to Mobile Low, 30 FPS and default render-scale multiplier. Load saved settings over platform defaults. Expose mobile quality, 30/60 FPS and render scale in the existing settings panel.
 - [x] Configure Android Mobile renderer, landscape, ETC2/ASTC, ARM64 and explicit JSON/bin inclusion. Exclude development tools/docs and unnecessary Android permissions. Add Compatibility depth reconstruction branches, with visual acceptance pending rendered testing.
 - [x] Add opt-in JSON-lines telemetry and a headless world-loading probe. Bound frame sampling memory. Report initialization phases, longest frame, memory, frame timing, draw counts and renderer timing where supported.

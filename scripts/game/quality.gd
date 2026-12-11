@@ -27,7 +27,7 @@ const PRESETS := {
 		"view": 0.6, "vegetation_shadows": false, "glow": false,
 	},
 	"mobile_low": {
-		"msaa": Viewport.MSAA_DISABLED, "fxaa": false, "scale": 0.5,
+		"msaa": Viewport.MSAA_DISABLED, "fxaa": false, "scale": 0.3,
 		"shadow_atlas": 1024, "shadow_splits": 2, "shadow_distance": 70.0,
 		"view": 0.45, "vegetation_shadows": false, "glow": false,
 		"dust": 20, "ink_diagonals": false,

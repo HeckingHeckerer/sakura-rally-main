@@ -106,10 +106,8 @@ func _style_button(action: StringName, down: bool) -> void:
 func _layout() -> void:
 	var bounds := Rect2(Vector2.ZERO, size)
 	if OS.has_feature("mobile"):
-		var safe := get_screen_transform().affine_inverse() * Rect2(DisplayServer.get_display_safe_area())
-		var usable := bounds.intersection(safe)
-		if usable.has_area():
-			bounds = usable
+		bounds = _safe_bounds(Rect2(DisplayServer.get_display_safe_area()),
+				Vector2(DisplayServer.window_get_size()))
 	var left := bounds.position.x + EDGE.x
 	var right := bounds.end.x - EDGE.x - (DRIVE_SIZE.x * 3.0 + GAP * 2.0)
 	var bottom := bounds.end.y - EDGE.y
@@ -119,6 +117,17 @@ func _layout() -> void:
 	_utilities.position = Vector2(right, bottom - UPPER_ROW - UTILITY_SIZE.y)
 	clearance = size - bounds.end + Vector2(0.0, UPPER_ROW + UTILITY_SIZE.y + 22.0)
 	clearance_changed.emit(clearance)
+
+
+func _safe_bounds(safe_pixels: Rect2, window_pixels: Vector2) -> Rect2:
+	var bounds := Rect2(Vector2.ZERO, size)
+	if window_pixels.x <= 0.0 or window_pixels.y <= 0.0:
+		return bounds
+	# Android reports physical pixels; canvas_items stretches the UI in logical units.
+	var pixels_to_ui := size / window_pixels
+	var safe := Rect2(safe_pixels.position * pixels_to_ui, safe_pixels.size * pixels_to_ui)
+	var usable := bounds.intersection(safe)
+	return usable if usable.has_area() else bounds
 
 
 func _input(event: InputEvent) -> void:
