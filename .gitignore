@@ -1,0 +1,13 @@
+.godot/
+/android/
+*.tmp
+.DS_Store
+/override.cfg
+/export/
+/captures/
+/tools/audio/.venv/
+/tools/**/__pycache__/
+
+# Summer Engine local-only state (SummerGit, caches, locks)
+.summer/local/
+__pycache__/
