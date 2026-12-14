@@ -17,6 +17,7 @@ extends Node
 ## which calls finish_race() when the player takes the flag.
 ## Reports to the Game autoload through notify_*; Main owns the game state.
 
+signal checkpoint_passed(index: int, elapsed: float)
 signal finished(result: Dictionary)
 ## Liaison: the car entered the arrival zone (once per session).
 signal arrived
@@ -43,6 +44,7 @@ var progress: float = 0.0 ## 0..1 of the lap (of the road, start to arrival, on 
 var best_time: float = INF
 var top_speed_kmh: float = 0.0
 var lap: int = 0 ## completed laps in free roam
+var report_results: bool = true ## LAN never updates single-player records.
 var running: bool = false ## timer and checkpoints live
 var distance_left: float = 0.0 ## liaison: road metres to the arrival
 var has_arrived: bool = false
@@ -270,6 +272,7 @@ func _check_crossings(before: float, after: float, delta: float) -> void:
 			var t := elapsed - delta * (after - s) / maxf(after - before, 1e-5)
 			_splits.append(t)
 			checkpoint_index += 1
+			checkpoint_passed.emit(checkpoint_index, t)
 			if checkpoint_index >= checkpoint_total:
 				_finish(t)
 			elif _game():
@@ -295,7 +298,7 @@ func _finish(t: float) -> void:
 		"splits": _splits.duplicate(),
 		"top_speed_kmh": top_speed_kmh,
 	}
-	if _game():
+	if report_results and _game():
 		_game().notify_finished(result)
 		best_time = _game().best_time(map.route_id)
 	finished.emit(result)
@@ -309,7 +312,7 @@ func finish_race(race: Dictionary) -> void:
 	elapsed = t
 	var result := {"time": t, "splits": [], "top_speed_kmh": top_speed_kmh}
 	result.merge(race, true)
-	if _game():
+	if report_results and _game():
 		_game().notify_finished(result)
 	finished.emit(result)
 

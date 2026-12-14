@@ -21,6 +21,7 @@ config/icon="res://icon.svg"
 Game="*res://scripts/autoload/game.gd"
 Sound="*res://scripts/autoload/sound.gd"
 Replays="*res://scripts/autoload/replays.gd"
+Lan="*res://scripts/multiplayer/lan.gd"
 
 [display]
 

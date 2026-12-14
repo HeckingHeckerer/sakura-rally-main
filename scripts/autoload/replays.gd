@@ -218,6 +218,13 @@ func _physics_process(delta: float) -> void:
 ## Opens or closes the recording for the current Game state and car; `delta` advances the
 ## FINISHED / ARRIVED tail. Returns true when it opened a recording.
 func _sync(delta: float) -> bool:
+	var lan := get_node_or_null(^"/root/Lan")
+	var lan_session: bool = _game != null and is_instance_valid(_game.session) and _game.session.get("report_results") == false
+	if (lan != null and lan.active) or lan_session:
+		if _car != null:
+			_close("LAN race")
+		_want_new = true
+		return false
 	if not enabled or folder == "" or _game == null:
 		if _car != null:
 			_close("disabled")

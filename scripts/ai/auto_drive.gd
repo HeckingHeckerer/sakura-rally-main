@@ -83,6 +83,8 @@ func _ready() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if Lan.active:
+		return
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo:
 		return
@@ -113,6 +115,12 @@ func _input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if Lan.active:
+		if _pilot != null:
+			_detach(true)
+		if not ghosts.is_empty():
+			_clear_ghosts()
+		return
 	var new_run := false
 	if Game.state != _state:
 		_state = Game.state

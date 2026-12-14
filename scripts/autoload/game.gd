@@ -253,6 +253,9 @@ func request_quit(exit_code: int = 0) -> void:
 
 
 func set_paused(value: bool) -> void:
+	var lan := get_node_or_null(^"/root/Lan")
+	if value and lan != null and lan.active:
+		return # LAN races keep simulating when a local menu opens.
 	if value == paused:
 		return
 	if value and not (state == State.RACING or state == State.FREE_ROAM or state == State.COUNTDOWN \

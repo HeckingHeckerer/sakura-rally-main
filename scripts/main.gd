@@ -88,6 +88,13 @@ var _world_built := false
 var _time_tween: Tween
 var _cam_tween: Tween
 var _performance_log: Node
+var _lan_remote: Car
+var _lan_from := Transform3D.IDENTITY
+var _lan_to := Transform3D.IDENTITY
+var _lan_blend := 1.0
+var _lan_state: Dictionary = {}
+var _lan_visuals: CarVisuals
+var _lan_send_elapsed := 0.0
 
 
 func _ready() -> void:
@@ -113,6 +120,12 @@ func _ready() -> void:
 	gate_cam.near = 0.1
 	add_child(gate_cam)
 	Game.start_requested.connect(_on_start_requested)
+	Lan.race_requested.connect(_on_lan_race)
+	Lan.race_cancelled.connect(_on_lan_cancelled)
+	Lan.countdown_tick.connect(func(value: int) -> void: Game.notify_countdown(value))
+	Lan.race_started.connect(_on_lan_started)
+	Lan.snapshot_received.connect(_on_lan_snapshot)
+	Lan.results_received.connect(_on_lan_results)
 	Game.restart_requested.connect(_on_restart_requested)
 	Game.menu_requested.connect(_on_menu_requested)
 	menu_stage = MenuStage.new()
@@ -159,6 +172,8 @@ func _on_start_requested(map_id: String, mode: String) -> void:
 
 
 func _on_restart_requested() -> void:
+	if Lan.active:
+		return
 	if _busy or map == null:
 		return
 	_run += 1
@@ -171,6 +186,9 @@ func _on_restart_requested() -> void:
 
 
 func _on_menu_requested() -> void:
+	if Lan.active:
+		Lan.leave()
+		return
 	if _busy:
 		return
 	Game.end_campaign_session()
@@ -511,6 +529,10 @@ func _finale(run: int) -> void:
 
 
 func _on_session_finished(result: Dictionary) -> void:
+	if Lan.active:
+		car.launch_hold = true
+		Game.post_notice("Finished! Waiting for the other player…")
+		return
 	if Game.state != Game.State.RACING:
 		return
 	Game.set_state(Game.State.FINISHED)
@@ -719,6 +741,13 @@ func drive_curve() -> Curve3D:
 
 
 func _clear_car() -> void:
+	if is_instance_valid(_lan_remote):
+		_lan_remote.queue_free()
+	_lan_remote = null
+	_lan_visuals = null
+	_lan_state.clear()
+	if map != null and map.soft_course != null:
+		map.soft_course.process_mode = Node.PROCESS_MODE_INHERIT
 	Game.player_car = null
 	Game.session = null
 	Game.race = null
@@ -756,3 +785,137 @@ func _apply_quality() -> void:
 		fx.set_quality(q)
 	for rfx in rival_fx:
 		rfx.set_quality(q)
+
+# LAN reuses the local car, input, checkpoint session and single world.
+func _on_lan_race() -> void:
+	_run += 1
+	var run := _run
+	_busy = true
+	await ui.transition_out("hanami")
+	if run != _run or not Lan.active:
+		return
+	var covered_at := Time.get_ticks_msec()
+	_restore_time()
+	Game.end_campaign_session()
+	Game.set_state(Game.State.LOADING)
+	_clear_car()
+	cine.stop()
+	await _ensure_world()
+	if run != _run or Lan.phase != "loading":
+		return
+	map.select_route("hanami")
+	_set_gates(false, false)
+	_spawn_car(true, Game.MODE_TIME_TRIAL)
+	car.place_at_rest(_grid_slot(0 if Lan.hosting else 1))
+	session.reset_progress()
+	session.report_results = false
+	session.checkpoint_passed.connect(func(index: int, elapsed: float) -> void: Lan.checkpoint(index, elapsed))
+	car.car_contacts = false
+	car.launch_hold = true
+	map.soft_course.process_mode = Node.PROCESS_MODE_DISABLED
+	Game.player_car = car
+	Game.session = session
+	Game.race = null
+	Game.notify_session_started("hanami", Game.MODE_TIME_TRIAL)
+	var remote_id := 0
+	for id in Lan.players:
+		if id != multiplayer.get_unique_id():
+			remote_id = id
+	if remote_id == 0:
+		return
+	_lan_remote = (load(str(Game.get_car(str(Lan.players[remote_id]["car_id"]))["scene"])) as PackedScene).instantiate() as Car
+	_lan_remote.name = "LanRemote"
+	_lan_remote.controlled_by_player = false
+	_lan_remote.add_to_group(&"ghost_car")
+	_lan_remote.process_mode = Node.PROCESS_MODE_DISABLED
+	_lan_remote.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(_lan_remote)
+	_lan_remote.freeze = true
+	_lan_remote.collision_layer = 0
+	_lan_remote.collision_mask = 0
+	_lan_remote.global_transform = _grid_slot(1 if Lan.hosting else 0)
+	_lan_remote.add_child(_name_tag("Guest" if Lan.hosting else "Host"))
+	_lan_visuals = _lan_remote.get_node_or_null(^"Visuals") as CarVisuals
+	CarLook.apply(_lan_remote)
+	_lan_from = _lan_remote.global_transform
+	_lan_to = _lan_from
+	chase.target = car
+	chase.make_current()
+	chase.snap()
+	post.letterbox_target = 0.0
+	post.snap()
+	await _hold_cover(covered_at)
+	if run != _run or Lan.phase != "loading":
+		return
+	Sound.set_backdrop_mix(false, 0.01)
+	Sound.play_music(&"drive", 2.5)
+	Game.set_state(Game.State.COUNTDOWN)
+	_busy = false
+	ui.transition_in()
+	Lan.loaded(session.checkpoint_total)
+
+func _on_lan_started() -> void:
+	if car == null or session == null:
+		return
+	car.launch_hold = false
+	session.start_timer()
+	Game.set_state(Game.State.RACING)
+	Game.notify_race_started()
+
+func _on_lan_cancelled() -> void:
+	_run += 1
+	_busy = true
+	_restore_time()
+	if session != null:
+		session.running = false
+	if car != null:
+		car.launch_hold = true
+	Game.set_state(Game.State.LOADING)
+	get_tree().paused = false
+	_lan_back_to_menu(_run)
+
+func _lan_back_to_menu(run: int) -> void:
+	await ui.transition_out()
+	if run == _run:
+		_enter_menu(MENU_MAP, run)
+
+func _on_lan_results(_rows: Array) -> void:
+	if car != null:
+		car.launch_hold = true
+	Game.set_state(Game.State.FINISHED)
+
+func _on_lan_snapshot(state: Dictionary) -> void:
+	if not is_instance_valid(_lan_remote) or not state.get("xform") is Transform3D:
+		return
+	_lan_from = _lan_remote.global_transform
+	_lan_to = state["xform"]
+	_lan_blend = 0.0
+	_lan_state = state
+
+func _physics_process(delta: float) -> void:
+	if not Lan.active or Lan.phase not in ["countdown", "racing"] or car == null or session == null:
+		return
+	_lan_send_elapsed += delta
+	if _lan_send_elapsed >= 0.05:
+		var steering := PackedFloat32Array()
+		var spin := PackedFloat32Array()
+		var offsets := PackedFloat32Array()
+		for wheel: WheelState in car.wheels:
+			steering.append(wheel.steer_angle)
+			spin.append(wheel.spin_angle)
+			offsets.append(wheel.offset_y)
+		Lan.send_snapshot({"xform": car.global_transform, "velocity": car.linear_velocity,
+			"steering": steering, "spin": spin, "offsets": offsets,
+			"checkpoint": session.checkpoint_index, "finished": not session.running and Game.state == Game.State.RACING}, _lan_send_elapsed)
+		_lan_send_elapsed = fmod(_lan_send_elapsed, 0.05)
+	if is_instance_valid(_lan_remote) and not _lan_state.is_empty():
+		_lan_blend = minf(_lan_blend + delta / 0.05, 1.0)
+		_lan_remote.global_transform = _lan_from.interpolate_with(_lan_to, _lan_blend)
+		_lan_remote.linear_velocity = _lan_state.get("velocity", Vector3.ZERO)
+		_lan_remote.speed_kmh = _lan_remote.linear_velocity.length() * 3.6
+		for i in mini(4, _lan_remote.wheels.size()):
+			_lan_remote.wheels[i].steer_angle = _lan_state["steering"][i]
+			_lan_remote.wheels[i].spin_angle = _lan_state["spin"][i]
+			_lan_remote.wheels[i].offset_y = _lan_state["offsets"][i]
+		if _lan_visuals != null:
+			_lan_visuals._physics_process(delta)

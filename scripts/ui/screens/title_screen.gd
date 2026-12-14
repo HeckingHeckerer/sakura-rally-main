@@ -7,6 +7,7 @@ extends Control
 ## a page to the hub.
 
 signal settings_requested
+signal multiplayer_requested
 signal shake_requested(strength: float)
 
 const UITheme := preload("res://scripts/ui/ui_theme.gd")
@@ -50,6 +51,7 @@ var _time_attack_item: HubItem
 var _garage_item: HubItem
 var _small_row := HBoxContainer.new()
 var _settings_item: HubItem
+var _multiplayer_item: HubItem
 var _quit_item: HubItem
 var _time_attack: TimeAttackPanel
 var _garage: GaragePanel
@@ -243,6 +245,8 @@ func _build_hub() -> void:
 	_quit_item = _item(HubItem.Kind.SMALL, "", "", "Quit", null, _small_row)
 	_quit_item.press_sound = &"back"
 	_quit_item.pressed.connect(func() -> void: UIApi.game().request_quit())
+	_multiplayer_item = _item(HubItem.Kind.SMALL, "", "", "Multiplayer", null, _small_row)
+	_multiplayer_item.pressed.connect(func() -> void: multiplayer_requested.emit())
 
 
 func _item(kind: int, kanji: String, overline: String, title: String, detail: Control = null, parent: Control = null) -> HubItem:
@@ -330,8 +334,12 @@ func _link_hub_focus() -> void:
 		c.focus_neighbor_left = c.get_path()
 		c.focus_neighbor_right = c.get_path()
 	_settings_item.focus_neighbor_right = _quit_item.get_path()
+	_multiplayer_item.focus_neighbor_left = _quit_item.get_path()
+	_multiplayer_item.focus_neighbor_right = _multiplayer_item.get_path()
+	_multiplayer_item.focus_neighbor_top = _garage_item.get_path()
+	_multiplayer_item.focus_neighbor_bottom = _multiplayer_item.get_path()
 	_quit_item.focus_neighbor_left = _settings_item.get_path()
-	_quit_item.focus_neighbor_right = _quit_item.get_path()
+	_quit_item.focus_neighbor_right = _multiplayer_item.get_path()
 	_quit_item.focus_neighbor_top = _garage_item.get_path()
 	_quit_item.focus_neighbor_bottom = _quit_item.get_path()
 
@@ -434,6 +442,10 @@ func _hint_rest_y() -> float:
 
 func focus_settings_button() -> void:
 	_settings_item.grab_focus()
+
+
+func focus_multiplayer_button() -> void:
+	_multiplayer_item.grab_focus()
 
 
 # ---------------------------------------------------------------- pages

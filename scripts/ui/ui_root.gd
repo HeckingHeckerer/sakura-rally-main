@@ -26,6 +26,7 @@ const ArrivalCard := preload("res://scripts/ui/screens/arrival_card.gd")
 const CampaignFinale := preload("res://scripts/ui/screens/campaign_finale.gd")
 const FocusRing := preload("res://scripts/ui/widgets/focus_ring.gd")
 const TouchControls := preload("res://scripts/ui/widgets/touch_controls.gd")
+const MultiplayerPanel := preload("res://scripts/ui/screens/multiplayer_panel.gd")
 
 const SHAKE_TIME := 0.38
 
@@ -39,6 +40,7 @@ var transition: TransitionLayer
 var liaison_hud: LiaisonHud
 var arrival: ArrivalCard
 var finale: CampaignFinale
+var multiplayer_panel: MultiplayerPanel
 
 var _root := Control.new() ## everything that shakes (all but the transition and touch controls)
 var _touch_controls := TouchControls.new()
@@ -66,7 +68,8 @@ func _ready() -> void:
 	title = TitleScreen.new()
 	pause_menu = PauseMenu.new()
 	settings = SettingsPanel.new()
-	for c: Control in [hud, liaison_hud, race_intro, arrival, results, finale, title, pause_menu, settings]:
+	multiplayer_panel = MultiplayerPanel.new()
+	for c: Control in [hud, liaison_hud, race_intro, arrival, results, finale, title, pause_menu, multiplayer_panel, settings]:
 		_root.add_child(c)
 	_root.add_child(FocusRing.new())
 	_touch_controls.name = "TouchControls"
@@ -79,6 +82,14 @@ func _ready() -> void:
 	transition.revealed.connect(_sync_touch_controls)
 
 	title.settings_requested.connect(settings.open)
+	title.multiplayer_requested.connect(multiplayer_panel.open)
+	multiplayer_panel.closed.connect(func() -> void:
+		if int(UIApi.game().state) == UIApi.state("MENU"):
+			if not title.active:
+				title.enter()
+			title.focus_multiplayer_button()
+		_sync_touch_controls())
+	multiplayer_panel.visibility_changed.connect(_sync_touch_controls)
 	title.shake_requested.connect(shake)
 	results.shake_requested.connect(shake)
 	arrival.shake_requested.connect(shake)
@@ -103,6 +114,14 @@ func _ready() -> void:
 		results.hide_result()
 		arrival.hide_card())
 	_on_state_changed(int(game.state), int(game.state))
+	var lan := get_node_or_null("/root/Lan")
+	if lan != null:
+		lan.changed.connect(_on_lan_changed)
+		lan.results_received.connect(func(_rows: Array) -> void:
+			results.hide_result(true)
+			hud.hide_hud(true)
+			race_intro.hide_card()
+			_sync_touch_controls())
 
 
 # ---------------------------------------------------------------- public API
@@ -162,7 +181,10 @@ func _on_state_changed(new_state: int, _old_state: int) -> void:
 			results.hide_result(true)
 			race_intro.reset()
 			pause_menu.close()
-			title.enter()
+			if _lan_active():
+				title.leave(true)
+			else:
+				title.enter()
 		"LOADING":
 			title.leave()
 			pause_menu.close()
@@ -245,6 +267,8 @@ func _on_checkpoint_passed(index: int, total: int, split_time: float, delta_to_b
 
 func _on_race_finished(result: Dictionary) -> void:
 	hud.hide_hud()
+	if _lan_active():
+		return
 	results.show_result(result, _split_deltas.duplicate())
 
 
@@ -273,7 +297,7 @@ func _sync_touch_controls() -> void:
 	title.set_key_hints_visible(not touch)
 	_touch_controls.set_manual_shifts(game.get_setting("transmission") == "manual")
 	_touch_controls.visible = touch and visible and _hud_wanted and not game.paused \
-			and not transition.visible and _can_pause(int(game.state))
+			and not transition.visible and not multiplayer_panel.visible and _can_pause(int(game.state))
 	_update_touch_clearance(_touch_controls.clearance)
 
 
@@ -297,6 +321,11 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	var game := UIApi.game()
+	if _lan_active():
+		if not multiplayer_panel.visible and (event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel")):
+			multiplayer_panel.open_race_menu()
+			get_viewport().set_input_as_handled()
+		return
 	if bool(game.paused):
 		if settings.is_open:
 			return
@@ -309,6 +338,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		UIApi.ui_sound(&"click")
 		game.set_paused(true)
 		get_viewport().set_input_as_handled()
+
+
+func _lan_active() -> bool:
+	var lan := get_node_or_null("/root/Lan")
+	return lan != null and bool(lan.active)
+
+
+func _on_lan_changed() -> void:
+	if _lan_active():
+		title.leave(true)
+		results.hide_result(true)
+	_sync_touch_controls()
 
 
 func _process(delta: float) -> void:
